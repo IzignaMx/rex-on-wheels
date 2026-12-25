@@ -48,7 +48,7 @@ Es un sitio estático, sin paso de compilación. Se necesita Node 20 o más reci
 
 ```bash
 npm start                 # http://localhost:8080
-npm test                  # ruta, terreno, física y obstáculos (menos de un segundo)
+npm test                  # ruta, terreno, cámara, física y obstáculos (un par de segundos)
 ```
 
 Pruebas en un navegador real, con toques de dos dedos, cinco tamaños de pantalla y un piloto automático:

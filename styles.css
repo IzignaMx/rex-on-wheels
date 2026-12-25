@@ -70,6 +70,8 @@ em { font-style: normal; }
 
 .ui { transition: opacity .3s; }
 body:not([data-state=play]):not([data-state=crash]) .ui { opacity: 0; visibility: hidden; pointer-events: none; }
+/* Al arrancar, los letreros esperan a que la cámara termine de rodear a Rex para no taparle la cara. */
+body.fresh #hud { opacity: 0; }
 
 #hud {
   position: absolute;

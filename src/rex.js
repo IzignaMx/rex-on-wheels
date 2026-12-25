@@ -477,7 +477,7 @@ export class Rex {
     }
     for (let j = 0; j < TSEG; j++) put(SKIN2, 3);
     g.setAttribute('color', new BufferAttribute(col, 3));
-    this.tail = part(this.inner, g, lit({ flatShading: true, rim: 0.5 }));
+    this.tail = part(this.inner, g, lit({ flatShading: true, rim: 0.2 }));
     this.tail.frustumCulled = false;
     this.tailRings = Array.from({ length: TAIL }, () => new Float32Array(TSEG * 3));
     // Placas de la cola

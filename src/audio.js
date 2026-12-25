@@ -2,6 +2,14 @@
 
 import { clamp } from './rng.js';
 
+// El ruido filtrado pierde volumen según lo angosto del filtro. Este factor lo
+// compensa para que `vol` sea, más o menos, el pico que se escucha.
+const level = (type, freq) => {
+  const half = 22050;
+  const band = type === 'highpass' ? half - freq : freq;
+  return 1 / (1.85 * Math.sqrt(clamp(band / half, 0.002, 1)));
+};
+
 export class Audio {
   constructor(muted) {
     this.muted = muted;
@@ -19,7 +27,13 @@ export class Audio {
         this.ctx = new C();
         this.out = this.ctx.createGain();
         this.out.gain.value = 0.9;
+        // Solo limita los picos: con los valores de fábrica aplastaba los sonidos cortos.
         const lim = this.ctx.createDynamicsCompressor();
+        lim.threshold.value = -7;
+        lim.knee.value = 4;
+        lim.ratio.value = 16;
+        lim.attack.value = 0.002;
+        lim.release.value = 0.14;
         this.out.connect(lim);
         lim.connect(this.ctx.destination);
         this.#ambience();
@@ -64,7 +78,7 @@ export class Audio {
       g.gain.value = 0;
       n.connect(f).connect(g).connect(this.out);
       n.start();
-      return { f, g };
+      return { f, g, k: level(type, freq) };
     };
     this.wind = loop('bandpass', 420, 0.7);
     this.tires = loop('lowpass', 240, 0.4);
@@ -77,16 +91,16 @@ export class Audio {
     const t = this.ctx.currentTime;
     const on = active ? 1 : 0;
     const k = clamp(v / 24, 0, 1);
-    this.wind.g.gain.setTargetAtTime(on * k * k * 0.2, t, 0.15);
+    this.wind.g.gain.setTargetAtTime(on * k * k * 0.05 * this.wind.k, t, 0.15);
     this.wind.f.frequency.setTargetAtTime(320 + k * 620, t, 0.2);
-    this.tires.g.gain.setTargetAtTime(on * (air ? 0 : 0.07 + k * 0.11), t, 0.05);
-    this.crowd.g.gain.setTargetAtTime(on * crowd * (0.075 + 0.045 * Math.sin(t * 7)), t, 0.12);
-    if (crowd > 0.3 && active && Math.random() < dt * 5) this.tone(1500 + Math.random() * 500, 1300, 0.12, 'square', 0.02 * crowd);
+    this.tires.g.gain.setTargetAtTime(on * (air ? 0 : 0.017 + k * 0.02) * this.tires.k, t, 0.05);
+    this.crowd.g.gain.setTargetAtTime(on * crowd * (0.075 + 0.035 * Math.sin(t * 7)) * this.crowd.k, t, 0.12);
+    if (crowd > 0.3 && active && Math.random() < dt * 5) this.tone(1500 + Math.random() * 500, 1300, 0.12, 'square', 0.035 * crowd);
     if (coasting && active) {
       this.click += dt * v * 1.5;
       if (this.click > 1) {
         this.click = 0;
-        this.burst(0.012, 5200, 0.05, 'highpass');
+        this.burst(0.014, 5200, 0.07, 'highpass');
       }
     }
   }
@@ -118,7 +132,7 @@ export class Audio {
     f.type = type;
     f.frequency.value = freq;
     const g = c.createGain();
-    g.gain.setValueAtTime(vol, t);
+    g.gain.setValueAtTime(vol * level(type, freq), t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     n.connect(f).connect(g).connect(this.out);
     n.start(t, Math.random());
@@ -127,21 +141,21 @@ export class Audio {
 
   coin(streak = 0) {
     const f = 988 * 2 ** (Math.min(streak, 12) / 12);
-    this.tone(f, f, 0.07, 'square', 0.045);
-    this.tone(f * 1.5, f * 1.5, 0.14, 'square', 0.045, 0.06);
+    this.tone(f, f, 0.07, 'square', 0.12);
+    this.tone(f * 1.5, f * 1.5, 0.18, 'square', 0.12, 0.06);
   }
-  banana() { [523, 659, 784].forEach((f, i) => this.tone(f, f, 0.1, 'triangle', 0.12, i * 0.06)); }
-  heart() { [660, 880, 1320].forEach((f, i) => this.tone(f, f, 0.14, 'triangle', 0.12, i * 0.08)); }
-  jump() { this.tone(260, 720, 0.2, 'triangle', 0.15); }
-  ramp() { this.tone(220, 980, 0.36, 'triangle', 0.17); this.burst(0.12, 900, 0.2); }
-  land(k = 1) { this.burst(0.14, 420, 0.16 + 0.12 * k); }
-  hit() { this.burst(0.35, 220, 0.6); this.tone(170, 55, 0.35, 'sawtooth', 0.13); }
-  mud() { this.burst(0.34, 700, 0.3, 'bandpass'); }
-  smash() { this.burst(0.3, 900, 0.32, 'bandpass'); }
-  close() { this.tone(700, 1250, 0.09, 'sine', 0.09); }
-  fall() { this.tone(420, 80, 1, 'sawtooth', 0.1); }
-  ready() { [784, 1175].forEach((f, i) => this.tone(f, f, 0.12, 'triangle', 0.11, i * 0.09)); }
-  summit() { [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, f, 0.22, 'triangle', 0.13, i * 0.09)); }
+  banana() { [523, 659, 784].forEach((f, i) => this.tone(f, f, 0.12, 'triangle', 0.18, i * 0.07)); }
+  heart() { [660, 880, 1320].forEach((f, i) => this.tone(f, f, 0.16, 'triangle', 0.18, i * 0.09)); }
+  jump() { this.tone(280, 760, 0.24, 'triangle', 0.24); }
+  ramp() { this.tone(240, 1040, 0.42, 'triangle', 0.26); this.burst(0.14, 900, 0.22); }
+  land(k = 1) { this.burst(0.16, 520, 0.14 + 0.16 * k); }
+  hit() { this.burst(0.38, 420, 0.42); this.burst(0.07, 1900, 0.3, 'bandpass'); this.tone(190, 60, 0.36, 'sawtooth', 0.2); }
+  mud() { this.burst(0.36, 700, 0.3, 'bandpass'); this.tone(240, 110, 0.18, 'sine', 0.14); }
+  smash() { this.burst(0.34, 900, 0.34, 'bandpass'); }
+  close() { this.tone(700, 1250, 0.12, 'sine', 0.16); }
+  fall() { this.tone(420, 80, 1, 'sawtooth', 0.17); }
+  ready() { [784, 1175].forEach((f, i) => this.tone(f, f, 0.16, 'triangle', 0.19, i * 0.1)); }
+  summit() { [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, f, 0.26, 'triangle', 0.17, i * 0.1)); }
 
   roar() {
     const c = this.unlock();
@@ -172,7 +186,7 @@ export class Audio {
     lp.frequency.exponentialRampToValueAtTime(280, t + D);
     const g = c.createGain();
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.6, t + 0.12);
+    g.gain.linearRampToValueAtTime(0.5, t + 0.12);
     g.gain.exponentialRampToValueAtTime(0.001, t + D);
     o.connect(lp);
     n.connect(bp).connect(ng).connect(lp);

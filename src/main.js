@@ -118,11 +118,15 @@ function start() {
   hud.lives(3);
   hud.meters(0, 1, false);
   setState('play');
+  hud.ride({ score: 0, coins: 0, speed: Math.round(rider.v * 3.6), route, s: at });
   const n = store.get('runs', 0);
   store.set('runs', n + 1);
   body.classList.toggle('coach', n < 3);
   clearTimeout(start.timer);
   start.timer = setTimeout(() => body.classList.remove('coach'), 9000);
+  body.classList.add('fresh');
+  clearTimeout(start.fresh);
+  start.fresh = setTimeout(() => body.classList.remove('fresh'), 850);
 }
 
 function pause() {
