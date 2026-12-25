@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Entrada: controles touch en pantalla, gestos sobre la escena y teclado.
 //
 // Cada dedo se sigue por separado (pointerId), así se puede dirigir con un

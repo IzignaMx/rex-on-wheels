@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Textos del juego en español e inglés.
 
 const ES = {
@@ -21,6 +23,7 @@ const ES = {
   leftOn: 'Zurdo: sí',
   leftOff: 'Zurdo: no',
   other: 'English',
+  source: 'Código (AGPL)',
   full: 'Ampliar',
   jump: 'Saltar',
   roar: 'Rugir',
@@ -72,6 +75,7 @@ const EN = {
   leftOn: 'Left-handed: on',
   leftOff: 'Left-handed: off',
   other: 'Español',
+  source: 'Source (AGPL)',
   full: 'Full screen',
   jump: 'Jump',
   roar: 'Roar',

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Rex y su bici: modelo, postura y animación.
 //
 // Todo está en "espacio de la bici": X a la izquierda, Y arriba, Z adelante.

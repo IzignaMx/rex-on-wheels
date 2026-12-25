@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Récord y ajustes en este navegador. Si el almacenamiento falla, el juego sigue.
 const KEY = 'rexwheels.';
 

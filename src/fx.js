@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Efectos: polvo, confeti, motas del ambiente, líneas de velocidad, faro y rugido.
 
 import {

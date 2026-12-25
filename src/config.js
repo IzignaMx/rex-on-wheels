@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Medidas en metros y segundos. Aquí se ajusta casi todo el "feeling" del juego.
 
 export const ROAD = {

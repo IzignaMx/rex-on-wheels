@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Cámara: persigue a Rex por el camino (no en línea recta detrás de él), para que
 // en las herraduras se vea hacia dónde sigue la vuelta.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Obstáculos y premios: modelos, movimiento y choques.
 
 import { Color, DoubleSide, Group, Matrix4, Mesh, Quaternion, Vector3 } from '../vendor/three/three.js';

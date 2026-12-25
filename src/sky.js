@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Cielo, sol, luna, volcán en el horizonte, mar de nubes y luz del día.
 
 import { BackSide, Color, DirectionalLight, HemisphereLight, Mesh, PlaneGeometry, ShaderMaterial, SphereGeometry, Vector3 } from '../vendor/three/three.js';

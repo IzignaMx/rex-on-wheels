@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Arranque, ciclo principal y reglas de la partida.
 
 import { Color, Matrix4, PCFShadowMap, Scene, Vector3, WebGLRenderer } from '../vendor/three/three.js';
@@ -501,13 +503,13 @@ function wire() {
             if (!e.repeat) doJump();
             return true;
           }
-          if (k === ' ' && (state === 'title' || state === 'over') && document.activeElement?.tagName !== 'BUTTON') {
+          if (k === ' ' && (state === 'title' || state === 'over') && !document.activeElement?.matches('button, a')) {
             start();
             return true;
           }
           return false;
         }
-        if (k === 'enter' && (state === 'title' || state === 'over') && document.activeElement?.tagName !== 'BUTTON') { start(); return true; }
+        if (k === 'enter' && (state === 'title' || state === 'over') && !document.activeElement?.matches('button, a')) { start(); return true; }
         if ((k === 'r' || k === 'e') && state === 'play') { if (!e.repeat) doRoar(); return true; }
         if (k === 'p' || k === 'escape') { if (state === 'rest') resume(); else pause(); return state === 'rest' || state === 'play'; }
         return false;

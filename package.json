@@ -2,6 +2,7 @@
   "name": "rex-on-wheels",
   "version": "2.0.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "description": "Un T-Rex con lentes sube y baja la sierra en bici. Juego 3D para el navegador, con controles touch.",
   "type": "module",
   "engines": { "node": ">=20" },

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Azar con semilla: la misma semilla siempre genera la misma ruta.
 
 export function makeRng(seed) {

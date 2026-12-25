@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Mobiliario del camino: cercas, señales, porra, puente, arcos y texturas
 // dibujadas en canvas (no se descarga ninguna imagen).
 

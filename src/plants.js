@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Plantas y rocas low-poly. Cada función devuelve una sola geometría con sus
 // colores, lista para dibujarse cientos de veces con instancias.
 

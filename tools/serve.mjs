@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Servidor estático mínimo para desarrollar: npm start
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Tablero, letreros y menús.
 
 import { clamp, lerp } from './rng.js';

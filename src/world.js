@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // El mundo visible: losetas de terreno, camino, vegetación y rasgos de la ruta.
 // Se construye por pedazos adelante de Rex y se recicla lo que queda atrás.
 

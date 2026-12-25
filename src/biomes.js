@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Paisajes. La ruta cambia de uno a otro en los puentes y los lagos.
 import { Color } from '../vendor/three/three.js';
 import { lin } from './gfx.js';

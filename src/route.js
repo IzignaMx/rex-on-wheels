@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Generador de la ruta. No depende de Three.js, así que se puede probar en Node.
 //
 // La ruta es una lista de muestras cada metro. Un "director" encadena bloques

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Piezas gráficas comunes: uniformes compartidos, materiales con niebla propia
 // y un constructor de geometría low-poly que junta todo en una sola malla.
 

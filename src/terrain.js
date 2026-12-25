@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Altura del terreno en cualquier punto (x, z). Función pura y determinista:
 // el mismo punto da siempre la misma altura, por eso las losetas embonan solas.
 //

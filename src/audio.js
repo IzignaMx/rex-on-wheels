@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Todo el sonido se sintetiza: no se descarga ningún archivo.
 
 import { clamp } from './rng.js';

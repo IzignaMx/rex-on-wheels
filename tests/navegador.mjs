@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Prueba el juego en un navegador real, con toques de verdad y piloto automático.
 //
 //   npm install --no-save playwright && npx playwright install chromium

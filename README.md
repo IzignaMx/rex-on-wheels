@@ -89,9 +89,17 @@ npm run vendor
 
 GitHub Pages sirve la rama `main` desde la raíz (Settings, Pages, Deploy from a branch). Cada push a `main` actualiza el sitio.
 
+## Licencia
+
+Copyright (C) 2026 IzignaMx.
+
+Este juego es software libre bajo la [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). Puedes usarlo, estudiarlo, modificarlo y compartirlo. Si distribuyes una versión modificada o la ofreces a otras personas por la red, debes darles su código fuente bajo la misma licencia. Se entrega sin garantía.
+
+Los componentes de terceros conservan su propia licencia.
+
 ## Créditos
 
 - [Three.js](https://threejs.org), licencia MIT (`vendor/three/LICENSE`).
 - [Overpass](https://github.com/RedHatOfficial/Overpass), la tipografía inspirada en señales de carretera, licencia SIL OFL 1.1 (`assets/OFL.txt`).
 
-Los modelos, texturas y sonidos se generan con código. No hay archivos de terceros aparte de los anteriores.
+Los modelos, texturas y sonidos se generan con código. No hay archivos de terceros aparte de los anteriores y del texto de la licencia.

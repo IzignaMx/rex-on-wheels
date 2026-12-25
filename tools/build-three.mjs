@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Regenera vendor/three/three.js con solo lo que el juego importa de Three.js.
 //
 //   npm install --no-save three@0.187.0 esbuild

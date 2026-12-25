@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 IzignaMx
 // Decide qué obstáculos y premios van en cada punto de la ruta.
 // Regla de oro: siempre queda un hueco por donde pasar, o se puede saltar.
 
