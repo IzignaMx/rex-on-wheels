@@ -1,0 +1,14 @@
+{
+  "name": "rex-on-wheels",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Un T-Rex con lentes sube y baja la sierra en bici. Juego 3D para el navegador, con controles touch.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:navegador": "node tests/navegador.mjs",
+    "vendor": "node tools/build-three.mjs"
+  }
+}

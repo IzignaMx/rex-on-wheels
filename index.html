@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rex on wheels</title>
+<meta name="claude:search" content="Juego 3D de ciclismo para el navegador hecho con Three.js. Un T-Rex con lentes espejados recorre en bici una ruta de montaña que nunca se acaba: subidas largas, muros empedrados, herraduras, curvas abiertas, crestas nevadas, puentes, lagos y cañones. Se juega con controles touch en forma de señales de carretera o con teclado: dirigir, saltar, pedalear fuerte y rugir. Bilingüe español e inglés, con altimetría en vivo, puntos y récord. Del tipo endless runner, como Subway Surfers o Alto's Adventure.">
+<meta name="description" content="Un T-Rex con lentes sube y baja la sierra en bici. Juego 3D gratis en el navegador: subidas largas, muros, herraduras y bajadas, con controles touch y teclado.">
+<meta name="theme-color" content="#0f6b4a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Rex on wheels">
+<!-- paginas -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Rex on wheels">
+<meta property="og:description" content="Un T-Rex con lentes sube y baja la sierra en bici. Juégalo en tu celular o computadora.">
+<meta property="og:image" content="https://izignamx.github.io/rex-on-wheels/assets/portada.jpg">
+<meta property="og:url" content="https://izignamx.github.io/rex-on-wheels/">
+<meta name="twitter:card" content="summary_large_image">
+<!-- /paginas -->
+<link rel="preload" href="assets/overpass.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<link rel="modulepreload" href="vendor/three/three.js">
+<link rel="modulepreload" href="src/main.js">
+</head>
+<body data-state="load">
+
+<div id="stage"></div>
+
+<div id="hud" class="ui">
+  <div id="plate">
+    <b id="score">0</b>
+    <span><i class="coin"></i><em id="coins">0</em></span>
+  </div>
+  <div id="book" class="guide">
+    <b id="pct" data-dir="flat">0%</b>
+    <canvas id="profile" aria-hidden="true"></canvas>
+    <span id="secName"></span>
+    <span id="secLeft"></span>
+  </div>
+  <p id="pace" aria-hidden="true"><b id="speed">0</b> km/h</p>
+  <div id="corner">
+    <div id="hearts" role="img"></div>
+    <button id="pause" data-label="pauseGame"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4.4v16H6zM13.6 4H18v16h-4.4z"/></svg></button>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="flash" aria-hidden="true"></div>
+
+<div id="controls" class="ui">
+  <div id="zone" role="group" data-label="steer">
+    <div id="sign" class="guide" data-dir="">
+      <svg class="arrow l" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 3.5 7 12l8.5 8.5"/></svg>
+      <svg class="arrow r" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3.5 17 12l-8.5 8.5"/></svg>
+      <div id="knob"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 27.5c0-6 3-9.5 8.5-9.5h17c5.5 0 8.5 3.5 8.5 9.5M24 18v13M18.5 31h11"/></svg></div>
+    </div>
+    <p class="tip" data-t="tipSteer"></p>
+  </div>
+  <div id="acts">
+    <button id="sprint" data-label="sprint">
+      <span class="face"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 26 24 12l14 14M10 39l14-14 14 14"/></svg><b data-t="sprintShort"></b></span>
+      <kbd>Shift</kbd><p class="tip" data-t="tipSprint"></p>
+    </button>
+    <button id="roar" data-label="roar">
+      <span class="face"><b>ROAR</b></span>
+      <kbd>R</kbd>
+    </button>
+    <button id="jump" data-label="jump">
+      <span class="face"><svg viewBox="0 0 48 48" aria-hidden="true"><g transform="rotate(-20 24 21)"><circle cx="13" cy="25" r="7"/><circle cx="35" cy="25" r="7"/><path d="M13 25l7-12h12l3 12M20 13l5 12 7-12M18 10h5M32 13l-1.5-4h4"/></g><path class="log" d="M20 42a4.5 4.5 0 1 1 9 0z"/></svg></span>
+      <kbd data-t="space"></kbd><p class="tip" data-t="tipJump"></p>
+    </button>
+  </div>
+</div>
+
+<main>
+  <section id="title" class="screen">
+    <div class="guide gantry">
+      <h1>Rex on wheels</h1>
+      <h2 data-t="ahead"></h2>
+      <ul id="aheadList"></ul>
+      <p id="bestRow" hidden><span data-t="best"></span><b id="best">0</b></p>
+    </div>
+    <div class="go">
+      <button id="start" class="plate-btn" data-t="start"></button>
+      <p id="keys"></p>
+      <div class="opts">
+        <button data-opt="sound"></button>
+        <button data-opt="left" class="touch-only"></button>
+        <button data-opt="full" data-t="full"></button>
+        <button data-opt="lang" data-t="other"></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="rest" class="screen" hidden>
+    <div class="guide panel service">
+      <h2 data-t="pause"></h2>
+      <button id="resume" class="plate-btn" data-t="resume"></button>
+      <button id="restart" class="line-btn" data-t="restart"></button>
+      <button id="quit" class="line-btn" data-t="home"></button>
+      <div class="opts">
+        <button data-opt="sound"></button>
+        <button data-opt="left" class="touch-only"></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="end" class="screen" hidden>
+    <div class="guide panel">
+      <h2 data-t="over"></h2>
+      <p id="newBest" data-t="newBest" hidden></p>
+      <dl id="stats"></dl>
+      <button id="again" class="plate-btn" data-t="again"></button>
+      <button id="quit2" class="line-btn" data-t="home"></button>
+    </div>
+  </section>
+</main>
+
+<div id="load">
+  <div class="guide panel">
+    <p class="name">Rex on wheels</p>
+    <p id="loadText">Trazando la ruta</p>
+    <div id="road"><i id="bar"></i></div>
+  </div>
+</div>
+
+<noscript>Rex on wheels necesita JavaScript para funcionar.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

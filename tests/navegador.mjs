@@ -1,0 +1,216 @@
+// Prueba el juego en un navegador real, con toques de verdad y piloto automático.
+//
+//   npm install --no-save playwright && npx playwright install chromium
+//   npm run test:navegador
+
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { serve } from '../tools/serve.mjs';
+
+const server = await serve(fileURLToPath(new URL('..', import.meta.url)));
+const url = (route) => `http://localhost:${server.address().port}/?debug&manual&ruta=${route}`;
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const errors = [];
+let good = 0;
+let bad = 0;
+const check = (name, ok, note = '') => {
+  if (ok) good++;
+  else bad++;
+  console.log(`${ok ? '  bien  ' : '  FALLA '} ${name}${note === '' ? '' : `  (${note})`}`);
+};
+
+async function open(route, options) {
+  const context = await browser.newContext({ deviceScaleFactor: 1, locale: 'es-MX', ...options });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(url(route));
+  await page.waitForFunction('window.rexDebug', null, { timeout: 90000 });
+  await page.waitForTimeout(900);
+  return { context, page, get: (js) => page.evaluate(js) };
+}
+
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+
+// ------------------------------------------------------------------ toques
+{
+  console.log('\nControles touch (dos dedos a la vez)');
+  const { context, page, get } = await open(9, PHONE);
+  const cdp = await context.newCDPSession(page);
+  // En touchEnd se listan los dedos que se levantan; vacío = todos.
+  const send = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id]) => ({ x, y, id })) });
+  const center = async (sel) => {
+    const b = await page.locator(sel).boundingBox();
+    return [b.x + b.width / 2, b.y + b.height / 2];
+  };
+  const tap = async (sel) => {
+    const [x, y] = await center(sel);
+    await send('touchStart', [x, y, 9]);
+    await send('touchEnd');
+    await page.waitForTimeout(90);
+  };
+  const step = (n) => get(`rexDebug.step(${n})`);
+  const lat = () => get('rexDebug.rider.lat');
+
+  await tap('#start');
+  check('tocar «¡A rodar!» arranca', (await get('rexDebug.state')) === 'play');
+  await page.waitForTimeout(400);
+  const [gx, gy] = await center('#sign');
+  const [jx, jy] = await center('#jump');
+  const [px, py] = await center('#sprint');
+
+  await step(30);
+  let a = await lat();
+  await send('touchStart', [gx + 60, gy, 1]);
+  await step(24);
+  let b = await lat();
+  check('la flecha derecha mueve a la derecha', b < a - 1, `${a.toFixed(1)} a ${b.toFixed(1)} m`);
+  await send('touchMove', [gx - 60, gy, 1]);
+  await step(40);
+  check('deslizar al otro lado gira sin soltar', (await lat()) > b + 1.5);
+  await send('touchStart', [gx - 60, gy, 1], [jx, jy, 2]);
+  await step(6);
+  check('un segundo dedo salta mientras se dirige', (await get('rexDebug.rider.air')) && (await get('rexDebug.input.pad')) < -0.9);
+  await send('touchEnd', [jx, jy, 2]);
+  await step(60);
+  const v = await get('rexDebug.rider.v');
+  await send('touchStart', [gx - 60, gy, 1], [px, py, 3]);
+  await step(70);
+  check('mantener «Dale» acelera', (await get('rexDebug.rider.sprinting')) && (await get('rexDebug.rider.v')) > v + 1);
+  await send('touchEnd', [px, py, 3]);
+  await step(5);
+  check('soltar «Dale» lo apaga y la dirección sigue', !(await get('rexDebug.rider.sprinting')) && (await get('rexDebug.input.pad')) < -0.9);
+  await send('touchEnd');
+  await step(5);
+  check('soltar el letrero centra la dirección', (await get('rexDebug.input.pad')) === 0);
+  a = await lat();
+  await send('touchStart', [110, 620, 1]);
+  await send('touchMove', [160, 620, 1]);
+  await step(24);
+  b = await lat();
+  await send('touchEnd');
+  check('fuera del letrero, el centro es donde cae el dedo', b < a - 1);
+  await get('rexDebug.run.roar = 1');
+  await tap('#roar');
+  check('rugir gasta la carga', (await get('rexDebug.run.roar')) === 0);
+  await step(80);
+  await send('touchStart', [200, 330, 1]);
+  await send('touchEnd');
+  check('tocar la escena salta', await get('rexDebug.rider.air'));
+  await step(70);
+  a = await lat();
+  await send('touchStart', [150, 330, 1]);
+  await send('touchMove', [230, 332, 1]);
+  await step(30);
+  b = await lat();
+  await send('touchEnd');
+  check('arrastrar en la escena dirige', b < a - 0.6);
+  await tap('#pause');
+  check('pausa', (await get('rexDebug.state')) === 'rest');
+  await tap('#rest [data-opt=left]');
+  await tap('#resume');
+  await page.waitForTimeout(400);
+  check('modo zurdo pasa los controles al otro lado', (await center('#sign'))[0] > 195 && (await get('rexDebug.state')) === 'play');
+  check('la página no se desplaza ni se amplía', await get('scrollX === 0 && scrollY === 0 && visualViewport.scale === 1'));
+  await context.close();
+}
+
+// ------------------------------------------------------------------ teclado
+{
+  console.log('\nTeclado');
+  const { context, page, get } = await open(9, { viewport: { width: 1280, height: 720 } });
+  await page.keyboard.press('Enter');
+  check('Enter arranca', (await get('rexDebug.state')) === 'play');
+  await page.keyboard.down('ArrowLeft');
+  await get('rexDebug.step(24)');
+  check('flecha izquierda mueve a la izquierda', (await get('rexDebug.rider.lat')) > 1);
+  await page.keyboard.up('ArrowLeft');
+  await page.keyboard.press('Space');
+  await get('rexDebug.step(4)');
+  check('Espacio salta', await get('rexDebug.rider.air'));
+  await page.keyboard.press('Escape');
+  check('Esc pausa', (await get('rexDebug.state')) === 'rest');
+  await context.close();
+}
+
+// ------------------------------------------------------------------ pantallas
+{
+  console.log('\nTamaños de pantalla');
+  for (const [w, h] of [[320, 568], [390, 844], [844, 390], [820, 1180], [1440, 900]]) {
+    const { context, page, get } = await open(9, { ...PHONE, viewport: { width: w, height: h } });
+    const outside = () => page.evaluate(() => [...document.querySelectorAll('button, .guide, #plate, #hearts')].filter((e) => {
+      const r = e.getBoundingClientRect();
+      return e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && r.width && (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1);
+    }).map((e) => e.id || e.className));
+    const first = await outside();
+    await get('rexDebug.start()');
+    await page.waitForTimeout(450);
+    const second = await outside();
+    check(`${w}×${h}: nada se sale de la pantalla`, !first.length && !second.length, [...first, ...second].join(', '));
+    await context.close();
+  }
+}
+
+// ------------------------------------------------------------------ recorrido largo
+{
+  console.log('\nPiloto automático');
+  for (const route of [1, 4, 9, 12]) {
+    const { context, get } = await open(route, PHONE);
+    const r = await get(`(${autopilot})(160)`);
+    check(`ruta ${route}: ${r.km} km sin errores ni obstáculos imposibles`, r.ok && r.hits === 0, `${r.hits} golpes, ${r.kinds} tipos de tramo, hasta ${r.top} km/h`);
+    await context.close();
+  }
+}
+
+check('sin errores en la consola', errors.length === 0, errors.slice(0, 3).join(' | '));
+console.log(`\n${good} bien, ${bad} mal`);
+await browser.close();
+server.close();
+process.exitCode = bad ? 1 : 0;
+
+// Corre dentro de la página: elige carril y salta los troncos.
+function autopilot(seconds) {
+  const d = window.rexDebug;
+  d.start();
+  d.input.enabled = false;
+  const lanes = [-3, -2.4, -1.8, -1.2, -0.6, 0, 0.6, 1.2, 1.8, 2.4, 3];
+  const kinds = new Set();
+  let hits = 0;
+  let lives = 3;
+  let top = 0;
+  let ok = true;
+  let aim = 0;
+  for (let i = 0; i < seconds * 60; i++) {
+    const q = d.rider;
+    const near = d.course.items.filter((o) => o.alive && o.s > q.s - 1 && o.s < q.s + 34);
+    let best = 0;
+    let cost = Infinity;
+    for (const lane of lanes) {
+      // Cambiar de idea cuesta: así no duda entre dos salidas iguales.
+      let c = Math.abs(lane - q.lat) * 0.5 + Math.abs(lane) * 0.12 + Math.abs(lane - aim) * 3;
+      for (const o of near) {
+        const w = 1 / (3 + o.s - q.s);
+        const far = Math.abs(o.lat - lane);
+        if (o.type === 'rock' || o.type === 'boulder') {
+          if (far < o.w + 0.62) c += 900 * w;
+          // No cruzarse justo enfrente de una piedra para esquivar la que sigue.
+          else if (o.s - q.s < 14 && (o.lat - q.lat) * (o.lat - lane) < 0 && Math.abs(o.lat - q.lat) > o.w + 0.35) c += 900 * w;
+        } else if (o.type === 'mud' && far < o.w + 0.4) c += 60 * w;
+        else if (o.type === 'coin' && far < 0.6) c -= 9 * w;
+      }
+      if (c < cost) { cost = c; best = lane; }
+    }
+    aim = best;
+    d.input.aim = best;
+    const log = near.find((o) => o.type === 'log');
+    if (log && !q.air && log.s - q.s < q.v * 0.2 + 0.9 && log.s - q.s > 0.3) d.doJump();
+    d.tick(1 / 60);
+    if (d.run.lives < lives) hits++;
+    lives = d.run.lives;
+    if (d.state !== 'play') { d.start(); d.input.enabled = false; lives = 3; }
+    if (!Number.isFinite(q.s + q.lat + d.chase.cam.position.y)) { ok = false; break; }
+    top = Math.max(top, q.v * 3.6);
+    kinds.add(d.route.sectionAt(q.s).type);
+  }
+  return { ok, hits, km: ((d.rider.s - 78) / 1000).toFixed(1), kinds: kinds.size, top: Math.round(top) };
+}
