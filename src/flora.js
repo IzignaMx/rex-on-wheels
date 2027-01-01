@@ -20,6 +20,7 @@ class Batch {
     geometry.setAttribute('iSnow', this.snow);
     for (const a of [m.instanceMatrix, m.instanceColor, this.snow]) a.setUsage(DynamicDrawUsage);
     m.frustumCulled = false;
+    m.renderOrder = -3; // antes que el terreno: lo que tapan ya no se calcula
     m.castShadow = shadow;
     m.count = 0;
     m.visible = false;

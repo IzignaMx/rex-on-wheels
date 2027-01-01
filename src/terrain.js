@@ -40,7 +40,7 @@ export class Terrain {
         const sx = Math.sin(f.h) * f.side;
         const sz = -Math.cos(f.h) * f.side;
         this.lakes.push({
-          x: f.x + sx * f.off, z: f.z + sz * f.off, y: f.y - 2.4,
+          x: f.x + sx * f.off, z: f.z + sz * f.off, y: f.y - 1.7,
           rx: f.rx, rz: f.rz, c: Math.cos(f.h), n: Math.sin(f.h), s: f.s, ref: f,
         });
       }

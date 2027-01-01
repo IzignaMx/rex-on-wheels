@@ -67,10 +67,12 @@ export class Chase {
     // Inicio y caída: tres cuartos de frente, girando despacio.
     const ang = -0.62 + Math.sin(time * 0.16) * 0.22;
     const box = this.stage ?? { x: 0.5, y: 0.5, w: 1, h: 1 };
-    const heroFov = lerp(36, 46, tall);
-    // Rex mide unos 2.5 m de alto y 2.6 m de largo: se acerca lo que quepa.
-    const span = 2 * Math.tan((heroFov * Math.PI) / 360);
-    const r = clamp(Math.max(lerp(2.85, 1.9, this.down) / (span * box.h), lerp(2.7, 3.3, this.down) / (span * cam.aspect * box.w)), 4.4, 11);
+    // Rex mide unos 2.6 m de alto y de largo: la cámara se acerca lo que quepa en el
+    // hueco. Si es muy chico, en vez de alejarse hasta los árboles abre el lente.
+    const need = Math.max(lerp(2.95, 1.9, this.down) / box.h, lerp(2.7, 3.3, this.down) / (cam.aspect * box.w));
+    const span = clamp(need / 10.5, 2 * Math.tan((lerp(36, 46, tall) * Math.PI) / 360), 1.5);
+    const heroFov = (Math.atan(span / 2) * 360) / Math.PI;
+    const r = clamp(need / span, 4.4, 10.5);
     const k = this.blend ** 3 * (this.blend * (this.blend * 6 - 15) + 10);
 
     // El cambio entre las dos vistas es un giro alrededor de Rex, nunca una línea

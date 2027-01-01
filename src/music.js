@@ -170,4 +170,3 @@ export class Music {
   }
 }
 
-export const SONG = { FORM, CHORD };

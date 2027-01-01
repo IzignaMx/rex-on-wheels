@@ -240,6 +240,7 @@ export class Audio {
   land(k = 1) { this.#hit('crunch', 0.16 + 0.4 * k, { pitch: 4 - 3 * k }); }
   hit() { this.#hit('crunch', 1); this.#hit('rocks', 0.45, { pitch: 2, delay: 0.05 }); this.#dip(0.3, 0.45); }
   mud() { this.#hit('splat', 0.75); }
+  splash(k = 1) { this.#hit('splat', 0.5 * k, { pitch: 5 }); this.#hit('whoosh', 0.3 * k, { pitch: 7, delay: 0.03 }); }
   smash() { this.#hit('rocks', 0.85, { echo: 0.4, delay: 0.12 }); }
   close() { this.#hit('bell', 0.34, { pitch: 2 }); }
   fall() { this.#slide(760, 150, 0.85, 0.24, { type: 'sawtooth' }); this.#hit('crunch', 0.8, { pitch: -3, delay: 0.5, echo: 0.3 }); this.#dip(0.0001, 2.4); }

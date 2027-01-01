@@ -3,10 +3,12 @@
 // Efectos: polvo, confeti, motas del ambiente, líneas de velocidad, faro y rugido.
 
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, InstancedMesh, LineSegments, Matrix4, Mesh, PlaneGeometry,
+  BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, InstancedMesh, LineSegments, Matrix4, Mesh, PlaneGeometry,
   Points, Quaternion, RingGeometry, ShaderMaterial, Vector3, MeshBasicMaterial,
 } from '../vendor/three/three.js';
-import { Geo, U, lit, raw } from './gfx.js';
+import { Geo, OUT, U, raw } from './gfx.js';
+import { lit, pbr } from './materials.js';
+import { SKIP } from './water.js';
 import { clamp, damp, lerp, makeRng, smoothstep } from './rng.js';
 
 const _m = new Matrix4();
@@ -16,6 +18,7 @@ const _s = new Vector3();
 const _a = new Vector3();
 const _c = new Color();
 const rnd = Math.random;
+const WHITE = new Color(1, 1, 1);
 
 class Bits {
   constructor(scene, geometry, material, n) {
@@ -82,6 +85,10 @@ export class Fx {
     chip.setAttribute('color', new BufferAttribute(new Float32Array(12).fill(1), 3));
     this.chips = new Bits(scene, chip, lit({ side: DoubleSide }), 130);
     this.dustClock = 0;
+    const drop = new Geo(makeRng(5));
+    drop.jitter = 0;
+    drop.blob(0, 0, 0, 0.05, 0.05, 0.05, [1, 1, 1]);
+    this.drops = new Bits(scene, drop.build({ crease: 80 }), pbr({ roughness: 0.08, rim: 0.5 }), 110);
 
     // Motas: viven en una caja que sigue a la cámara; todo se calcula en la GPU.
     const g = new BufferGeometry();
@@ -111,11 +118,13 @@ export class Fx {
         void main() {
           float d = length(gl_PointCoord - 0.5) * 2.0;
           float a = mix(smoothstep(1.0, 0.72, d), pow(max(0.0, 1.0 - d), 1.6) * 1.4, uGlow);
-          gl_FragColor = vec4(uColor, a * vA * uA);
+          gl_FragColor = vec4(uColor * mix(1.0, 7.0, uGlow), a * vA * uA);
+          ${OUT}
         }`,
     }));
     this.motes.frustumCulled = false;
     this.motes.renderOrder = 9;
+    this.motes.layers.set(SKIP);
     scene.add(this.motes);
     this.moteKind = 'pollen';
 
@@ -140,37 +149,15 @@ export class Fx {
       vertexShader: `attribute float e; uniform float uT; varying float vA;
         void main() { float z = fract(position.z + uT); vA = smoothstep(0.0, 0.25, z) * smoothstep(1.0, 0.7, z) * (1.0 - e * 0.9);
           gl_Position = projectionMatrix * vec4(position.xy, -26.0 + z * 24.0 - e * 2.4, 1.0); }`,
-      fragmentShader: 'uniform float uA; varying float vA; void main() { gl_FragColor = vec4(1.0, 1.0, 1.0, vA * uA); }',
+      fragmentShader: `uniform float uA; varying float vA; void main() { gl_FragColor = vec4(1.0, 1.0, 1.0, vA * uA);
+${OUT}
+ }`,
     }));
     this.lines.frustumCulled = false;
     this.lines.renderOrder = 10;
+    this.lines.layers.set(SKIP);
     this.lines.visible = false;
     scene.add(this.lines);
-
-    // Faro: mancha de luz que sigue la forma del camino.
-    this.beamRows = 13;
-    const bg = new BufferGeometry();
-    bg.setAttribute('position', new BufferAttribute(new Float32Array(this.beamRows * 5 * 3), 3).setUsage(DynamicDrawUsage));
-    const buv = [];
-    const bi = [];
-    for (let i = 0; i < this.beamRows; i++) for (let j = 0; j < 5; j++) {
-      buv.push(j / 4, i / (this.beamRows - 1));
-      if (i < this.beamRows - 1 && j < 4) { const k = i * 5 + j; bi.push(k, k + 1, k + 5, k + 1, k + 6, k + 5); }
-    }
-    bg.setAttribute('uv', new BufferAttribute(new Float32Array(buv), 2));
-    bg.setIndex(bi);
-    this.beamU = { uA: { value: 0 } };
-    this.beam = new Mesh(bg, new ShaderMaterial({
-      transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, uniforms: this.beamU,
-      polygonOffset: true, polygonOffsetFactor: -10, polygonOffsetUnits: -10,
-      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec2 vUv; uniform float uA; void main() { float x = abs(vUv.x - 0.5) * 2.0;
-        float a = smoothstep(1.0, 0.05, x) * smoothstep(0.03, 0.3, vUv.y) * pow(1.0 - vUv.y, 1.15) * 1.5;
-        gl_FragColor = vec4(vec3(1.0, 0.86, 0.56) * a * uA, 1.0); }`,
-    }));
-    this.beam.frustumCulled = false;
-    this.beam.renderOrder = 4;
-    scene.add(this.beam);
 
     this.wave = new Mesh(new RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xff6a3d, transparent: true, depthWrite: false, side: DoubleSide }));
     this.wave.visible = false;
@@ -207,6 +194,19 @@ export class Fx {
     }
   }
 
+  // Agua que levantan las llantas al cruzar un charco.
+  splash(p, frame, v) {
+    _c.copy(U.uEnvMid.value).lerp(WHITE, 0.45);
+    for (let i = 0; i < 46; i++) {
+      const side = i % 2 ? 1 : -1, out = 1.2 + rnd() * 2.6, along = (rnd() * 0.75 - 0.05) * v;
+      this.drops.emit({
+        x: p.x + frame.tx * (rnd() - 0.4) * 1.2, y: p.y + 0.05, z: p.z + frame.tz * (rnd() - 0.4) * 1.2,
+        vx: frame.sx * side * out + frame.tx * along, vy: 1.4 + rnd() * 3.2, vz: frame.sz * side * out + frame.tz * along,
+        size: 0.5 + rnd() * 1.1, span: 0.5 + rnd() * 0.4, drag: 0.6, fall: 11, color: _c,
+      });
+    }
+  }
+
   roar(x, y, z) {
     this.wave.position.set(x, y + 0.5, z);
     this.wave.visible = true;
@@ -224,6 +224,7 @@ export class Fx {
     }
     this.puffs.update(dt);
     this.chips.update(dt);
+    this.drops.update(dt);
 
     // Qué flota en el aire según el lugar y la hora
     const want = above > -14 ? 'snow' : sky.night > 0.6 ? 'firefly' : biome.key === 'otono' ? 'leaf' : 'pollen';
@@ -260,22 +261,16 @@ export class Fx {
     }
   }
 
-  headlight(route, rider, night) {
-    this.beamU.uA.value = night * 0.62;
-    this.beam.visible = night > 0.03;
-    if (!this.beam.visible) return;
-    const a = this.beam.geometry.attributes.position;
-    const p = this._p ?? (this._p = {});
-    for (let i = 0; i < this.beamRows; i++) {
-      const t = i / (this.beamRows - 1);
-      const d = 1 + t * 33;
-      const w = 0.25 + t * 4;
-      for (let j = 0; j < 5; j++) {
-        const lat = clamp(rider.lat * (1 - t * 0.25) + lerp(w, -w, j / 4), -4.4, 4.4);
-        route.point(rider.s + d, lat, p);
-        a.setXYZ(i * 5 + j, p.px, p.py + 0.045, p.pz);
-      }
-    }
-    a.needsUpdate = true;
+  // El faro alumbra de verdad: los materiales suman su luz (ver materials.js) y el
+  // aire la dispersa (ver pipeline.js).
+  headlight(rex, route, rider, night) {
+    const lamp = U.uLamp.value;
+    const on = smoothstep(0.08, 0.5, night);
+    _p.set(0, 0.9, 0.56).applyMatrix4(rex.bike.matrixWorld);
+    lamp.set(_p.x, _p.y, _p.z, on);
+    // Apunta unos metros adelante sobre el camino, así sigue la curva.
+    const t = route.point(rider.s + 15, rider.lat * 0.8, this._t ?? (this._t = {}));
+    _a.set(t.px - _p.x, t.py + 0.35 - _p.y, t.pz - _p.z).normalize();
+    U.uLampDir.value.set(_a.x, _a.y, _a.z, 0.86);
   }
 }

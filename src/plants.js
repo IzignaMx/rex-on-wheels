@@ -5,58 +5,76 @@
 
 import { Matrix4 } from '../vendor/three/three.js';
 import { Geo, lin } from './gfx.js';
-import { makeRng } from './rng.js';
+import { clamp, lerp, makeRng } from './rng.js';
 
 const W = [1, 1, 1];
 const TRUNK = lin(0x6b4a36);
 
-// Capa de pino: cono con orilla dentada y panza oscura.
-function skirt(g, y0, y1, r, seg, col, turn, droop = 0.16) {
+// Capa de pino: falda de puntas caídas. Clara en las puntas, oscura junto al tronco.
+function skirt(g, y0, y1, r, seg, k, turn, droop = 0.2) {
   const tip = [0, y1, 0];
-  const ring = [];
-  for (let i = 0; i < seg * 2; i++) {
-    const f = turn + (i / (seg * 2)) * Math.PI * 2;
+  const n = seg * 2;
+  const ring = [], mid = [];
+  for (let i = 0; i < n; i++) {
+    const f = turn + (i / n) * Math.PI * 2;
     const out = i % 2 === 0;
-    const q = r * (out ? 1 : 0.7);
-    ring.push([Math.cos(f) * q, y0 + (out ? -droop * r : droop * r * 0.7), Math.sin(f) * q]);
+    const q = r * (out ? 0.94 + g.rng() * 0.16 : 0.66);
+    ring.push([Math.cos(f) * q, y0 + (out ? -droop * r * (0.8 + g.rng() * 0.5) : droop * r * 0.55), Math.sin(f) * q]);
+    mid.push([Math.cos(f) * r * 0.46, lerp(y0, y1, 0.52) + (out ? -0.02 : 0.05) * r, Math.sin(f) * r * 0.46]);
   }
-  const belly = [0, y0 + r * 0.24, 0];
-  const dark = col.map((c) => c * 0.5);
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i], b = ring[(i + 1) % ring.length];
-    g.tri(a, b, tip, col, [0, y0 + 0.1, 0]);
-    g.tri(a, belly, b, dark, [0, y1, 0]);
+  const belly = [0, y0 + r * 0.3, 0];
+  const edge = [1.16, 1.16, 1.16].map((c) => c * k), body = [0.74, 0.74, 0.74].map((c) => c * k), top = [0.56, 0.56, 0.56].map((c) => c * k);
+  const under = [0.26, 0.26, 0.26].map((c) => c * k);
+  const ref = [0, y0 + 0.1, 0];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const [ea, eb] = i % 2 === 0 ? [edge, body] : [body, edge];
+    g.tri(ring[i], ring[j], mid[j], [ea, eb, body], ref);
+    g.tri(ring[i], mid[j], mid[i], [ea, body, body], ref);
+    g.tri(mid[i], mid[j], tip, [body, body, top], ref);
+    g.tri(ring[i], belly, ring[j], [body, under, body].map((c) => c.map((v) => v * 0.6)), [0, y1, 0]);
   }
 }
 
-export function pine(seed = 1, { h = 7.2, r = 1.75, layers = 4, seg = 6 } = {}) {
+export function pine(seed = 1, { h = 7.2, r = 1.75, layers = 6, seg = 7 } = {}) {
   const g = new Geo(makeRng(seed));
-  g.jitter = 0.09;
+  g.jitter = 0.05;
   g.aux = (q) => Math.max(0, q[1] / h) ** 1.6;
-  g.tube([0, -0.6, 0], [0, h * 0.4, 0], 0.2, 0.12, 5, TRUNK, false);
+  g.tube([0, -0.6, 0], [0, h * 0.5, 0], 0.2, 0.1, 7, TRUNK, false);
   for (let i = 0; i < layers; i++) {
     const t = i / layers;
-    const y0 = h * (0.17 + t * 0.62);
-    const rr = r * (1 - t * 0.74);
-    const k = 0.78 + t * 0.3;
-    skirt(g, y0, y0 + h * 0.36 * (1 - t * 0.28), rr, seg, [k, k, k], i * 0.9);
+    const y0 = h * (0.15 + t * 0.7);
+    const rr = r * (1 - t * 0.82) * (0.94 + g.rng() * 0.12);
+    skirt(g, y0, y0 + h * 0.27 * (1 - t * 0.2), rr, seg, 0.84 + t * 0.26, i * 0.9 + g.rng());
   }
-  return g.build({ aux: true });
+  return g.build({ aux: true, crease: 52 });
 }
+
+// Copa: esferoide con luz arriba y sombra abajo.
+const crown = (g, lo, hi, k = 1) => (x, y, z, rx, ry, rz, rough) => {
+  const at = g.p.length;
+  g.blob(x, y, z, rx, ry, rz, W, { detail: 1, rough });
+  for (let i = at; i < g.p.length; i += 3) {
+    const t = clamp((g.p[i + 1] - lo) / (hi - lo), 0, 1);
+    const v = k * lerp(0.42, 1.12, t ** 0.9);
+    g.c[i] = g.c[i + 1] = g.c[i + 2] = v;
+  }
+};
 
 export function broadleaf(seed = 2) {
   const g = new Geo(makeRng(seed));
-  g.jitter = 0.1;
+  g.jitter = 0.05;
   g.aux = (q) => Math.max(0, (q[1] - 1) / 5);
-  g.tube([0, -0.5, 0], [0.1, 2.5, 0.05], 0.24, 0.15, 6, TRUNK, false);
-  g.tube([0.08, 1.7, 0.03], [0.95, 3, 0.3], 0.1, 0.06, 4, TRUNK, false);
-  g.tube([0.08, 1.9, 0.03], [-0.8, 3.1, -0.4], 0.1, 0.06, 4, TRUNK, false);
-  const c = (k) => (q) => { const v = k * (0.7 + 0.13 * Math.max(0, q[1] - 2)); return [v, v, v]; };
-  g.blob(0.05, 4.2, 0, 1.7, 1.45, 1.6, c(1), { detail: 1, rough: 0.09 });
-  g.blob(1.15, 3.3, 0.4, 1.05, 0.9, 1.0, c(0.96), { rough: 0.08 });
-  g.blob(-1.05, 3.4, -0.45, 1.1, 0.95, 1.05, c(0.98), { rough: 0.08 });
-  g.blob(0.2, 3.2, -1.05, 0.95, 0.8, 0.9, c(0.9), { rough: 0.08 });
-  return g.build({ aux: true });
+  g.tube([0, -0.5, 0], [0.1, 2.5, 0.05], 0.26, 0.15, 8, TRUNK, false);
+  g.tube([0.08, 1.7, 0.03], [0.95, 3, 0.3], 0.1, 0.06, 5, TRUNK, false);
+  g.tube([0.08, 1.9, 0.03], [-0.8, 3.1, -0.4], 0.1, 0.06, 5, TRUNK, false);
+  const c = crown(g, 2.3, 5.5);
+  c(0.05, 4.3, 0, 1.62, 1.38, 1.55, 0.13);
+  c(1.15, 3.35, 0.4, 1.08, 0.92, 1.02, 0.13);
+  c(-1.05, 3.5, -0.45, 1.12, 0.98, 1.06, 0.13);
+  c(0.15, 3.25, -1.1, 0.98, 0.84, 0.94, 0.13);
+  c(0.1, 3.3, 1.1, 0.95, 0.8, 0.9, 0.13);
+  return g.build({ aux: true, crease: 64 });
 }
 
 export function birch(seed = 3) {
@@ -70,11 +88,11 @@ export function birch(seed = 3) {
     g.tube([Math.sin(y) * 0.05, y, 0], [Math.sin(n) * 0.05, n, 0], 0.13 - i * 0.007, 0.123 - i * 0.007, 5, i % 3 === 2 ? mark : white, false);
     y = n;
   }
-  const c = (q) => { const v = 0.74 + 0.1 * Math.max(0, q[1] - 2.4); return [v, v, v]; };
-  g.blob(0, 5, 0, 1.0, 1.5, 1.0, c, { detail: 1, rough: 0.1 });
-  g.blob(0.55, 3.8, 0.25, 0.8, 0.85, 0.75, c, { rough: 0.1 });
-  g.blob(-0.5, 3.6, -0.3, 0.78, 0.8, 0.72, c, { rough: 0.1 });
-  return g.build({ aux: true });
+  const c = crown(g, 2.9, 6.3);
+  c(0, 5, 0, 1.0, 1.5, 1.0, 0.12);
+  c(0.55, 3.8, 0.25, 0.82, 0.88, 0.78, 0.12);
+  c(-0.5, 3.6, -0.3, 0.8, 0.82, 0.74, 0.12);
+  return g.build({ aux: true, crease: 64 });
 }
 
 // Helecho arborescente: el árbol jurásico por excelencia.
@@ -90,7 +108,7 @@ export function treefern(seed = 4) {
   }
   frond(g, p, 11, 2.75, 0.44, 0.75, 1);
   frond(g, [p[0], p[1] + 0.12, p[2]], 7, 1.9, 0.36, 1.25, 1.18);
-  return g.build({ aux: true });
+  return g.build({ aux: true, up: 0.5 });
 }
 
 // Hojas largas que salen de un centro y se doblan por su peso.
@@ -121,18 +139,18 @@ export function fern(seed = 5) {
   g.jitter = 0.12;
   g.aux = (q) => Math.hypot(q[0], q[2]) * 0.6;
   frond(g, [0, 0.02, 0], 8, 0.95, 0.17, 0.75, 1);
-  return g.build({ aux: true });
+  return g.build({ aux: true, up: 0.6 });
 }
 
 export function bush(seed = 6) {
   const g = new Geo(makeRng(seed));
   g.jitter = 0.12;
   g.aux = (q) => q[1] * 0.5;
-  const c = (q) => { const v = 0.72 + 0.34 * q[1]; return [v, v, v]; };
-  g.blob(0, 0.32, 0, 0.72, 0.56, 0.68, c, { rough: 0.14 });
-  g.blob(0.5, 0.22, 0.24, 0.44, 0.38, 0.42, c, { rough: 0.14 });
-  g.blob(-0.42, 0.2, 0.3, 0.4, 0.34, 0.4, c, { rough: 0.14 });
-  return g.build({ aux: true });
+  const c = crown(g, -0.05, 0.85);
+  c(0, 0.32, 0, 0.72, 0.56, 0.68, 0.14);
+  c(0.5, 0.22, 0.24, 0.44, 0.38, 0.42, 0.14);
+  c(-0.42, 0.2, 0.3, 0.4, 0.34, 0.4, 0.14);
+  return g.build({ aux: true, crease: 64 });
 }
 
 export function maguey(seed = 7) {
@@ -154,7 +172,7 @@ export function maguey(seed = 7) {
   for (let i = 0; i < 9; i++) leaf(i * 0.698 + 0.1, 1.12, 1.35, 0.17, 0.86);
   for (let i = 0; i < 7; i++) leaf(i * 0.897 + 0.4, 0.72, 1.45, 0.16, 1);
   for (let i = 0; i < 4; i++) leaf(i * 1.57, 0.26, 1.4, 0.13, 1.12);
-  return g.build();
+  return g.build({ up: 0.4 });
 }
 
 export function nopal(seed = 8) {
@@ -193,39 +211,14 @@ export function rock(seed = 9) {
   const c = (q) => { const v = 0.8 + 0.24 * q[1]; return [v, v, v]; };
   g.blob(0, 0.28, 0, 0.8, 0.62, 0.7, c, { detail: 1, rough: 0.16 });
   g.blob(0.66, 0.1, 0.3, 0.36, 0.3, 0.34, c, { rough: 0.16 });
-  return g.build();
-}
-
-export function grass(seed = 10) {
-  const g = new Geo(makeRng(seed));
-  g.jitter = 0.12;
-  g.aux = (q) => Math.max(0, q[1]) * 1.6;
-  for (let i = 0; i < 7; i++) {
-    const f = (i / 7) * Math.PI * 2 + g.rng();
-    const o = 0.05 + g.rng() * 0.1;
-    const h = 0.3 + g.rng() * 0.3;
-    const w = 0.035 + g.rng() * 0.02;
-    const cs = Math.cos(f), sn = Math.sin(f);
-    const a = [cs * o - sn * w, -0.03, sn * o + cs * w];
-    const b = [cs * o + sn * w, -0.03, sn * o - cs * w];
-    const t = [cs * (o + h * 0.42), h, sn * (o + h * 0.42)];
-    const k = 0.74 + g.rng() * 0.2;
-    // Base más oscura que la punta: da profundidad sin sombras.
-    const s = g.c.length;
-    g.tri(a, b, t, [k, k, k]);
-    for (let v = 0; v < 3; v++) if (g.p[s + v * 3 + 1] > 0.1) for (let q = 0; q < 3; q++) g.c[s + v * 3 + q] *= 1.45;
-  }
-  const geo = g.build({ aux: true });
-  const n = geo.attributes.normal; // luz como la del suelo: el pasto se integra
-  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
-  return geo;
+  return g.build({ crease: 28 });
 }
 
 export function flower(seed = 11) {
   const g = new Geo(makeRng(seed));
   g.jitter = 0.06;
   g.aux = (q) => Math.max(0, q[1]) * 1.4;
-  const stem = lin(0x4f8a3c), eye = lin(0xffd23f);
+  const stem = [0.2, 0.2, 0.2], eye = lin(0xffd23f);
   for (let k = 0; k < 4; k++) {
     const x = (g.rng() - 0.5) * 0.6, z = (g.rng() - 0.5) * 0.6, h = 0.24 + g.rng() * 0.2;
     g.tri([x - 0.014, 0, z], [x + 0.014, 0, z], [x, h, z], stem);
@@ -235,7 +228,7 @@ export function flower(seed = 11) {
     }
     g.blob(x, h + 0.015, z, 0.03, 0.024, 0.03, eye);
   }
-  return g.build({ aux: true });
+  return g.build({ aux: true, up: 0.8 });
 }
 
 export function mushroom(seed = 12) {
@@ -306,7 +299,7 @@ export function treefernFar() {
     g.tri(c, a, b, grey(0.9));
     g.tri(a, b, [c[0] + cs * 2.8, 4.3, c[2] + sn * 2.8], grey(1.05));
   }
-  return g.build({ aux: true });
+  return g.build({ aux: true, up: 0.5 });
 }
 
 export function blobFar(rx, ry, y) {
@@ -323,7 +316,7 @@ export function magueyFar() {
     const f = i * 0.698, t = i % 2 ? 0.5 : 1.05, cs = Math.cos(f), sn = Math.sin(f), o = Math.sin(t) * 1.35, y = Math.cos(t) * 1.35;
     g.tri([-sn * 0.17, 0, cs * 0.17], [sn * 0.17, 0, -cs * 0.17], [cs * o, y, sn * o], grey(0.9 + (i % 2) * 0.16));
   }
-  return g.build({ aux: true });
+  return g.build({ aux: true, up: 0.4 });
 }
 
 export function nopalFar() {

@@ -6,7 +6,7 @@ Un T-Rex con lentes sube y baja la sierra en bici. Juego 3D para el navegador, h
 
 **Jugar:** https://izignamx.github.io/rex-on-wheels/
 
-![Herraduras, muro con porra, bajada larga y cresta de noche](assets/capturas.jpg)
+![Orilla del lago, muro empedrado con porra, puente al anochecer y subida larga de noche](assets/capturas.jpg)
 
 ## Controles
 
@@ -48,16 +48,35 @@ Suena una cumbia original que se toca en vivo y cambia con la ruta: más percusi
 
 El botón «Sonido» alterna entre todo, sin música y nada. En iPhone se oye aunque el teléfono esté en silencio.
 
+## Gráficos
+
+Todo se genera con código al cargar: no hay modelos ni imágenes que descargar.
+
+| Técnica | Dónde se nota | Archivo |
+| --- | --- | --- |
+| Instanciado procedural | Miles de matas de pasto, hojarasca y carrizos que se mecen y se apartan cuando pasa Rex. Cada copia pesa 20 bytes y su forma sale de una semilla | `grass.js`, `flora.js` |
+| Luz direccional | Un sol (o una luna) con sombras en dos cascadas: nítidas junto a Rex y amplias hasta 120 m | `sun.js` |
+| Malla 3D con esqueleto | Rex es una sola piel esculpida con 28 huesos. Pedalea, se para en las subidas y mueve la cola y el cuello | `sculpt.js`, `rexmodel.js`, `rex.js` |
+| Texturas PBR | Nueve materiales con relieve y rugosidad: escamas, terracería, adoquín, roca, madera, corteza, hojas, suelo y agua | `surfaces.js`, `materials.js` |
+| Reflejos planos | Charcos, lagos y ríos reflejan la escena con ondas y salpicaduras | `water.js` |
+| Bloom emisivo | El sol, la lava, los farolitos, las luciérnagas y el faro de la bici brillan de verdad | `pipeline.js` |
+| Luz volumétrica | Rayos de sol entre los árboles y el haz del faro en la noche | `pipeline.js` |
+| Gradación de color | Cada hora del día y cada paisaje tienen su propio tono | `sky.js`, `biomes.js` |
+
+El juego elige un nivel (alto, medio o ligero) según el equipo y, mientras juegas, quita o regresa lo que menos se nota para mantener el ritmo: nitidez, pasto, reflejos y luz volumétrica. La próxima vez empieza con lo que aprendió. También se puede fijar con el botón «Gráficos» del inicio.
+
+Para revisar cómo va en un equipo, agrega `?fps` a la dirección: muestra cuadros por segundo, nivel, nitidez y milisegundos por cuadro. `?graficos=alta`, `media` o `ligera` fuerza un nivel.
+
 ## Desarrollo
 
 Es un sitio estático, sin paso de compilación. Se necesita Node 20 o más reciente solo para el servidor local y las pruebas.
 
 ```bash
 npm start                 # http://localhost:8080
-npm test                  # ruta, terreno, cámara, física y obstáculos (un par de segundos)
+npm test                  # ruta, terreno, cámara, física, obstáculos y calidad gráfica (un par de segundos)
 ```
 
-Pruebas en un navegador real, con toques de dos dedos, cinco tamaños de pantalla, volumen del sonido y un piloto automático:
+Pruebas en un navegador real, con toques de dos dedos, cinco tamaños de pantalla, volumen del sonido y un piloto automático. También apagan cada técnica gráfica por separado para confirmar que hace algo en los tres niveles:
 
 ```bash
 npm install --no-save playwright && npx playwright install chromium
@@ -73,15 +92,17 @@ npm run test:navegador
 | `src/terrain.js` | Altura del terreno en cualquier punto |
 | `src/world.js`, `src/flora.js` | Losetas, camino, vegetación y construcciones que se crean y reciclan al avanzar |
 | `src/biomes.js`, `src/sky.js` | Colores de cada paisaje y ciclo de luz |
-| `src/rex.js` | Modelo, postura y animación de Rex y su bici |
+| `src/rexmodel.js`, `src/rex.js` | Modelo de Rex y su bici, postura y animación |
+| `src/materials.js`, `src/surfaces.js`, `src/pipeline.js` | Materiales, texturas y efectos de imagen |
+| `src/quality.js` | Niveles gráficos y ajuste automático |
 | `src/physics.js`, `src/spawner.js`, `src/objects.js` | Física, reparto de obstáculos y choques |
 | `src/audio.js`, `src/music.js`, `src/synth.js` | Mezcla y efectos, música e instrumentos |
 | `src/input.js`, `src/hud.js`, `styles.css` | Controles, tablero y pantallas |
 | `src/main.js` | Arranque, ciclo principal y reglas |
 
-`route.js`, `terrain.js`, `physics.js` y `spawner.js` no dependen de Three.js, por eso se prueban en Node.
+`route.js`, `terrain.js`, `physics.js`, `spawner.js` y `quality.js` no dependen de Three.js, por eso se prueban en Node.
 
-La nitidez se ajusta sola según lo que aguante el equipo. Con `?debug` el juego expone `window.rexDebug` para revisar o automatizar partidas.
+Con `?debug` el juego expone `window.rexDebug` para revisar o automatizar partidas.
 
 ### Actualizar Three.js
 

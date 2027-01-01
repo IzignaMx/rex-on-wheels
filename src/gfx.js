@@ -1,22 +1,46 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 IzignaMx
-// Piezas gráficas comunes: uniformes compartidos, materiales con niebla propia
-// y un constructor de geometría low-poly que junta todo en una sola malla.
+// Piezas gráficas comunes: uniformes compartidos, niebla, cielo para reflejos y un
+// constructor de geometría low-poly que junta todo en una sola malla.
+//
+// Los shaders trabajan en luz lineal y sin límite de brillo (HDR). El paso a
+// pantalla lo hace pipeline.js al final.
 
-import { BufferAttribute, BufferGeometry, Color, InstancedMesh, LinearSRGBColorSpace, Matrix4, MeshLambertMaterial, Vector2, Vector3 } from '../vendor/three/three.js';
+import { BufferAttribute, BufferGeometry, Color, InstancedMesh, LinearSRGBColorSpace, Matrix4, Vector2, Vector3, Vector4 } from '../vendor/three/three.js';
 
-// Color sin convertir a espacio lineal (para cielo y niebla, que se pintan directo).
+// Color de pantalla sin convertir. El cielo mezcla sus colores así y convierte al final.
 export const raw = (hex) => new Color().setHex(hex, LinearSRGBColorSpace);
 
 export const U = {
   uTime: { value: 0 },
   uSunDir: { value: new Vector3(0.7, 0.35, -0.5).normalize() },
-  uFogA: { value: raw(0xffe2b0) }, // bruma
-  uFogB: { value: raw(0xfff0c0) }, // bruma hacia el sol
+  uFogA: { value: new Color(0xffe2b0) }, // bruma
+  uFogB: { value: new Color(0xfff0c0) }, // bruma hacia el sol
   uFogR: { value: new Vector2(150, 0) }, // alcance de la niebla, neblina extra
   uRim: { value: new Color(0xffd9a0) },
+  // Luz del sol y del cielo para los shaders que calculan la suya (pasto)
+  uSunCol: { value: new Color() },
+  uSkyCol: { value: new Color() },
+  uGndCol: { value: new Color() },
+  uNight: { value: 0 },
   uWind: { value: 1 },
+  // Cielo simplificado para los reflejos de metales, barro y charcos
+  uEnvTop: { value: new Color() },
+  uEnvMid: { value: new Color() },
+  uEnvHor: { value: new Color() },
+  uEnvGnd: { value: new Color() },
+  uEnvGlow: { value: new Color() },
+  // Faro de la bici: posición y encendido, dirección y apertura
+  uLamp: { value: new Vector4(0, 0, 0, 0) },
+  uLampDir: { value: new Vector4(1, 0, 0, 0.9) },
+  // Texturas de superficie (una por capa) y origen para que no pierdan precisión lejos
+  uSurf: { value: null },
+  uWrap: { value: new Vector3() },
+  uHero: { value: new Vector3() }, // Rex, para que el pasto se haga a un lado
 };
+
+// Metros tras los que se repiten todas las texturas de suelo.
+export const WRAP = 64;
 
 export const FOG_GLSL = /* glsl */ `
 uniform vec3 uFogA;
@@ -34,77 +58,32 @@ vec3 rexFog(vec3 col, vec3 ray) {
   return mix(col, mix(uFogA, uFogB, s), f);
 }`;
 
-const RAY_VERTEX = 'vRay = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;';
+// Cielo que ve un reflejo según su dirección y qué tan rugosa es la superficie.
+export const ENV_GLSL = /* glsl */ `
+uniform vec3 uEnvTop, uEnvMid, uEnvHor, uEnvGnd, uEnvGlow;
+vec3 skyEnv(vec3 d, float rough) {
+  float w = 0.02 + rough * 0.7;
+  vec3 c = mix(uEnvHor, uEnvMid, smoothstep(0.0, 0.26 + w * 0.4, d.y));
+  c = mix(c, uEnvTop, smoothstep(0.14, 0.78 + w * 0.3, d.y));
+  // Línea de árboles y cerros: solo se distingue en lo muy pulido.
+  float ridge = 0.06 + 0.035 * sin(d.x * 9.0 + 1.0) + 0.02 * sin(d.z * 23.0);
+  c = mix(mix(uEnvGnd, uEnvMid * 0.45, 0.35), c, smoothstep(ridge - w, ridge + w * 0.5, d.y));
+  c = mix(uEnvGnd, c, smoothstep(-0.12 - w, 0.02 + w, d.y));
+  return c + uEnvGlow * pow(max(dot(d, uSunDir), 0.0), mix(90.0, 3.0, sqrt(rough))) * mix(1.5, 0.22, rough);
+}`;
+
+// Final de todo shader propio: en pantalla directa convierte, hacia un buffer no hace nada.
+export const OUT = '#include <tonemapping_fragment>\n#include <colorspace_fragment>';
+
+// De color de pantalla a luz lineal.
+export const TOLIN = 'vec3 toLin(vec3 c) { return mix(c / 12.92, pow((max(c, 0.0) + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }';
 
 export function withFog(uniforms = {}) {
   return { ...uniforms, uTime: U.uTime, uSunDir: U.uSunDir, uFogA: U.uFogA, uFogB: U.uFogB, uFogR: U.uFogR };
 }
 
-// Material mate con color por vértice. Extras opcionales:
-//   sway   se mece con el viento (usa el atributo aux como peso)
-//   bounce brinca (porra)
-//   snow   nieve por instancia en las caras que miran arriba (atributo iSnow)
-//   rim    contraluz para que Rex resalte
-//   soft   ilumina las dos caras igual (pasto y hojas delgadas)
-export function lit({ sway = 0, bounce = 0, snow = false, rim = 0, soft = false, ...params } = {}) {
-  const mat = new MeshLambertMaterial({ vertexColors: true, ...params });
-  mat.customProgramCacheKey = () => `rex|${sway}|${bounce}|${snow}|${rim}|${soft}`;
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, withFog(), { uRim: U.uRim, uWind: U.uWind });
-    let vs = sh.vertexShader.replace('#include <fog_pars_vertex>', 'varying vec3 vRay;\nuniform float uTime;\nuniform float uWind;')
-      .replace('#include <fog_vertex>', RAY_VERTEX);
-    if (sway || bounce) vs = `attribute float aux;\n${vs}`;
-    // Más allá de 215 m todo se curva hacia abajo, como si el mundo fuera redondo:
-    // el límite de lo construido queda detrás del horizonte.
-    vs = vs.replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
-      {
-        float far = smoothstep(215.0, 325.0, length(mvPosition.xyz));
-        mvPosition.xyz -= viewMatrix[1].xyz * far * far * 110.0;
-        gl_Position = projectionMatrix * mvPosition;
-      }`);
-    // En las copias, el color de instancia solo tiñe lo que es gris neutro
-    // (follaje, pétalos). Troncos y detalles conservan su color.
-    let color = /* glsl */ `
-      #ifdef USE_INSTANCING_COLOR
-        float neutral = step(abs(color.r - color.g) + abs(color.g - color.b), 0.004);
-        vColor = vec4(color.rgb * mix(vec3(1.0), instanceColor.rgb, neutral), 1.0);
-      #else
-        #include <color_vertex>
-      #endif`;
-    if (snow) {
-      vs = `attribute float iSnow;\n${vs}`;
-      color += '\nvColor.rgb = mix(vColor.rgb, vec3(0.80, 0.87, 0.98), iSnow * smoothstep(0.02, 0.5, normal.y));';
-    }
-    vs = vs.replace('#include <color_vertex>', color);
-    if (sway) {
-      vs = vs.replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
-        {
-          vec3 o = instanceMatrix[3].xyz;
-          float g = sin(uTime * 1.7 + o.x * 0.11 + o.z * 0.07) * 0.6 + sin(uTime * 4.3 + o.x * 0.9 + o.z * 1.3) * 0.4;
-          transformed.x += g * aux * ${sway.toFixed(3)} * uWind;
-          transformed.z += g * aux * ${(sway * 0.6).toFixed(3)} * uWind;
-        }`);
-    }
-    if (bounce) {
-      vs = vs.replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
-        {
-          vec3 o = instanceMatrix[3].xyz;
-          float p = uTime * 9.0 + o.x * 3.1 + o.z * 1.7;
-          transformed.y += abs(sin(p)) * ${bounce.toFixed(3)};
-          transformed.y += aux * abs(sin(p * 1.0 + 0.7)) * 0.3;
-        }`);
-    }
-    sh.vertexShader = vs;
-    let fs = sh.fragmentShader.replace('#include <fog_pars_fragment>', FOG_GLSL + '\nuniform vec3 uRim;')
-      .replace('#include <fog_fragment>', 'gl_FragColor.rgb = rexFog(gl_FragColor.rgb, vRay);');
-    if (soft) fs = fs.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
-    if (rim) {
-      fs = fs.replace('#include <opaque_fragment>',
-        `outgoingLight += uRim * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.6) * ${rim.toFixed(2)};\n#include <opaque_fragment>`);
-    }
-    sh.fragmentShader = fs;
-  };
-  return mat;
+export function withEnv(uniforms = {}) {
+  return { ...withFog(uniforms), uEnvTop: U.uEnvTop, uEnvMid: U.uEnvMid, uEnvHor: U.uEnvHor, uEnvGnd: U.uEnvGnd, uEnvGlow: U.uEnvGlow };
 }
 
 // ---------------------------------------------------------------------------
@@ -114,9 +93,7 @@ export const lin = (hex) => {
   _c.set(hex);
   return [_c.r, _c.g, _c.b];
 };
-const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
-const _m = new Matrix4();
 const _v = new Vector3();
 
 // Junta triángulos sueltos con su color. Al final sale una geometría sin índices
@@ -126,6 +103,8 @@ export class Geo {
     this.p = [];
     this.c = [];
     this.a = [];
+    this.f = [];
+    this.finish = [0.85, 0, 0, 1]; // rugosidad, metal, brillo propio, textura
     this.rng = rng;
     this.jitter = 0.05;
     this.aux = 0;
@@ -141,24 +120,31 @@ export class Geo {
   }
 
   // `ref`: un punto interior. Sirve para orientar la cara hacia afuera.
+  // `col`: un color, una función del centro de la cara, o tres colores (uno por vértice).
   tri(a, b, c, col, ref) {
+    let three = Array.isArray(col[0]) ? col : null;
     if (ref) {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
       const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       const out = nx * ((a[0] + b[0] + c[0]) / 3 - ref[0]) + ny * ((a[1] + b[1] + c[1]) / 3 - ref[1]) + nz * ((a[2] + b[2] + c[2]) / 3 - ref[2]);
-      if (out < 0) [b, c] = [c, b];
+      if (out < 0) {
+        [b, c] = [c, b];
+        if (three) three = [three[0], three[2], three[1]];
+      }
     }
-    const base = typeof col === 'function' ? col([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3]) : col;
+    const base = three ? null : typeof col === 'function' ? col([(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3]) : col;
     const k = 1 + (this.rng() - 0.5) * 2 * this.jitter;
-    for (const q of [a, b, c]) {
+    [a, b, c].forEach((q, i) => {
       if (this.m) {
         _v.set(q[0], q[1], q[2]).applyMatrix4(this.m);
         this.p.push(_v.x, _v.y, _v.z);
       } else this.p.push(q[0], q[1], q[2]);
-      this.c.push(base[0] * k, base[1] * k, base[2] * k);
+      const t = three ? three[i] : base;
+      this.c.push(t[0] * k, t[1] * k, t[2] * k);
       this.a.push(typeof this.aux === 'function' ? this.aux(q) : this.aux);
-    }
+      this.f.push(...this.finish);
+    });
   }
 
   quad(a, b, c, d, col, ref) {
@@ -257,13 +243,55 @@ export class Geo {
     if (capB) cap(rings.length - 1, rings.length - 2);
   }
 
-  build({ aux = false } = {}) {
+  // `crease`: en grados. Las caras que se juntan con un ángulo menor se ven curvas;
+  // con 0 todo queda facetado.
+  // `up`: para hojas delgadas. Inclina su luz hacia el cielo (0 a 1) y evita caras negras.
+  build({ aux = false, crease = 0, parts = false, up = 0 } = {}) {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.p), 3));
     g.setAttribute('color', new BufferAttribute(new Float32Array(this.c), 3));
     if (aux) g.setAttribute('aux', new BufferAttribute(new Float32Array(this.a), 1));
+    if (parts) g.setAttribute('mat', new BufferAttribute(new Uint8Array(this.f.map((v) => Math.round(v * 255))), 4, true));
     g.computeVertexNormals();
+    if (crease) smooth(g, Math.cos((crease * Math.PI) / 180));
+    if (up) lift(g, up);
     return g;
+  }
+}
+
+// Solo toca lo que es gris neutro, que es el follaje: troncos y macetas se quedan igual.
+function lift(g, up) {
+  const n = g.attributes.normal.array;
+  const c = g.attributes.color.array;
+  for (let i = 0; i < n.length; i += 3) {
+    if (Math.abs(c[i] - c[i + 1]) + Math.abs(c[i + 1] - c[i + 2]) > 0.004) continue;
+    const s = n[i + 1] < 0 ? -1 : 1;
+    const x = n[i] * s * (1 - up), y = n[i + 1] * s * (1 - up) + up, z = n[i + 2] * s * (1 - up);
+    const l = Math.hypot(x, y, z) || 1;
+    n[i] = x / l; n[i + 1] = y / l; n[i + 2] = z / l;
+  }
+}
+
+// Promedia las normales de las caras que comparten un punto y casi la misma dirección.
+function smooth(g, limit) {
+  const p = g.attributes.position.array;
+  const n = g.attributes.normal.array;
+  const face = n.slice();
+  const at = new Map();
+  const key = (i) => `${Math.round(p[i] * 2e3)},${Math.round(p[i + 1] * 2e3)},${Math.round(p[i + 2] * 2e3)}`;
+  for (let i = 0; i < p.length; i += 3) {
+    const k = key(i);
+    if (at.has(k)) at.get(k).push(i);
+    else at.set(k, [i]);
+  }
+  for (const list of at.values()) for (const i of list) {
+    let x = 0, y = 0, z = 0;
+    for (const j of list) {
+      if (face[i] * face[j] + face[i + 1] * face[j + 1] + face[i + 2] * face[j + 2] < limit) continue;
+      x += face[j]; y += face[j + 1]; z += face[j + 2];
+    }
+    const l = Math.hypot(x, y, z) || 1;
+    n[i] = x / l; n[i + 1] = y / l; n[i + 2] = z / l;
   }
 }
 
@@ -281,8 +309,6 @@ export function ringPoints(r, seg) {
   return out;
 }
 
-export { shade };
-
 // ---------------------------------------------------------------------------
 
 const ZERO = new Matrix4().makeScale(0, 0, 0);
@@ -293,6 +319,7 @@ export class Pool {
     this.mesh = new InstancedMesh(geometry, material, capacity);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = -3;
     this.mesh.castShadow = shadow;
     this.mesh.setColorAt(0, _c.setRGB(1, 1, 1));
     this.cap = capacity;

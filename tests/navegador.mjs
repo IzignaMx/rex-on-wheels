@@ -10,7 +10,7 @@ import { chromium } from 'playwright';
 import { serve } from '../tools/serve.mjs';
 
 const server = await serve(fileURLToPath(new URL('..', import.meta.url)));
-const url = (route) => `http://localhost:${server.address().port}/?debug&manual&ruta=${route}`;
+const url = (route, more = '') => `http://localhost:${server.address().port}/?debug&manual&ruta=${route}${more}`;
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];
 let good = 0;
@@ -21,12 +21,12 @@ const check = (name, ok, note = '') => {
   console.log(`${ok ? '  bien  ' : '  FALLA '} ${name}${note === '' ? '' : `  (${note})`}`);
 };
 
-async function open(route, options) {
+async function open(route, { more = '', ...options }) {
   const context = await browser.newContext({ deviceScaleFactor: 1, locale: 'es-MX', ...options });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(url(route));
+  await page.goto(url(route, more));
   await page.waitForFunction('window.rexDebug', null, { timeout: 90000 });
   await page.waitForTimeout(900);
   return { context, page, get: (js) => page.evaluate(js) };
@@ -190,6 +190,24 @@ const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile:
   await context.close();
 }
 
+// ------------------------------------------------------------------ gráficos
+// Cada técnica se apaga por separado y se mide cuánto cambia la imagen (0 a 255).
+for (const level of ['alta', 'media', 'ligera']) {
+  console.log(`\nGráficos: nivel ${level}`);
+  const { context, get } = await open(9, { viewport: { width: 300, height: 420 }, hasTouch: true, isMobile: true, more: `&graficos=${level}` });
+  const r = await get(`(${techniques})()`);
+  check('instanciado procedural: pasto y plantas', r.copies > 2500 && r.grass > 0.2, `${r.copies.toLocaleString('es-MX')} copias en ${r.batches} llamadas, cambia ${r.grass.toFixed(1)}`);
+  check('luz direccional con sombras en dos cascadas', r.cascades === 2 && r.shadow > 0.8, `cambia ${r.shadow.toFixed(1)}`);
+  check('malla con esqueleto', r.bones >= 28 && r.skinned && r.moved > 0.02, `${r.bones} huesos, ${r.vertices.toLocaleString('es-MX')} vértices`);
+  check('texturas PBR', r.layers === 9 && r.pbr > 3, `${r.layers} materiales de ${r.texels} px, cambia ${r.pbr.toFixed(1)}`);
+  check('reflejo plano en el agua', r.mirror > 0.35, `cambia ${r.mirror.toFixed(1)}`);
+  check('bloom de lo que brilla', r.bloom > 0.8, `cambia ${r.bloom.toFixed(1)}`);
+  check('luz volumétrica', r.volume > 0.5, `cambia ${r.volume.toFixed(1)}`);
+  check('gradación de color por hora', r.grade > 2, `cambia ${r.grade.toFixed(1)}`);
+  check('ningún pixel inválido en todo el día', r.broken === 0, `${r.looks} vistas`);
+  await context.close();
+}
+
 // ------------------------------------------------------------------ pantallas
 {
   console.log('\nTamaños de pantalla');
@@ -224,6 +242,114 @@ console.log(`\n${good} bien, ${bad} mal`);
 await browser.close();
 server.close();
 process.exitCode = bad ? 1 : 0;
+
+// Corre dentro de la página: apaga cada técnica y compara.
+async function techniques() {
+  const d = window.rexDebug;
+  const { U } = await import('/src/gfx.js');
+  const gl = d.renderer.getContext();
+  const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+  const look = () => {
+    d.draw();
+    const px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return px;
+  };
+  const without = (off, on) => {
+    const a = look();
+    off();
+    const b = look();
+    on();
+    let sum = 0;
+    for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+    return sum / (w * h * 3);
+  };
+  const go = (s, phase, n = 40) => {
+    d.jumpTo(s);
+    for (let i = 0; i < n; i++) {
+      d.sky.phase = phase;
+      d.run.lives = 3;
+      d.run.invulnerable = 1;
+      d.step(1);
+    }
+    d.world.fill(d.rider.s, d.chase.cam);
+    d.step(1);
+  };
+  const part = (type, k) => {
+    const [a, b] = d.section(type);
+    return a + (b - a) * k;
+  };
+  d.start();
+  d.input.enabled = false;
+  const out = {};
+
+  go(part('climb', 0.4), 0);
+  const lawns = [];
+  out.copies = out.batches = 0;
+  d.scene.traverse((o) => {
+    const n = o.isInstancedMesh ? o.count : o.geometry?.isInstancedBufferGeometry ? o.geometry.instanceCount : 0;
+    if (!n || !o.visible) return;
+    out.copies += n;
+    out.batches++;
+    if (!o.isInstancedMesh) lawns.push(o);
+  });
+  const show = (v) => lawns.forEach((o) => { o.visible = v; });
+  out.grass = without(() => show(false), () => show(true));
+  out.cascades = d.sky.sun.shadow.getViewportCount();
+  out.shadow = without(() => d.sky.sun.shade(false), () => d.sky.sun.shade(true));
+  const surf = U.uSurf.value;
+  out.layers = surf.image.depth;
+  out.texels = surf.image.width;
+  out.pbr = without(() => { U.uSurf.value = null; }, () => { U.uSurf.value = surf; });
+  out.volume = without(() => { d.pipeline.on.volume = false; }, () => { d.pipeline.on.volume = true; });
+  const L = d.sky.look;
+  const keep = { sat: L.sat, con: L.con, lift: L.lift.clone(), low: L.low.clone(), high: L.high.clone() };
+  out.grade = without(() => {
+    L.sat = 1;
+    L.con = 0;
+    L.lift.set(0, 0, 0);
+    L.low.set(1, 1, 1);
+    L.high.set(1, 1, 1);
+  }, () => {
+    Object.assign(L, { sat: keep.sat, con: keep.con });
+    for (const k of ['lift', 'low', 'high']) L[k].copy(keep[k]);
+  });
+
+  const { body, skin } = d.rex;
+  const pose = () => body.bones.map((b) => b.matrix.elements[13]);
+  const a = pose();
+  d.step(12);
+  out.moved = Math.max(...pose().map((v, i) => Math.abs(v - a[i])));
+  out.bones = body.bones.length;
+  out.skinned = skin.isSkinnedMesh;
+  out.vertices = skin.geometry.attributes.position.count;
+
+  // De noche brillan la luna, la lava, los farolitos y el faro.
+  go(part('climb', 0.4), 3);
+  out.bloom = without(() => { d.pipeline.on.bloom = false; }, () => { d.pipeline.on.bloom = true; });
+
+  // Ni un pixel infinito o sin valor, a ninguna hora.
+  out.broken = out.looks = 0;
+  const t = d.pipeline.main;
+  const raw = new Uint16Array(t.width * t.height * 4);
+  const scan = (type, k) => {
+    for (let phase = 0; phase < 6; phase += 1.5) {
+      go(part(type, k), phase, 12);
+      d.draw();
+      d.renderer.readRenderTargetPixels(t, 0, 0, t.width, t.height, raw);
+      for (let i = 0; i < raw.length; i++) if ((raw[i] & 0x7c00) === 0x7c00) out.broken++;
+      out.looks++;
+    }
+  };
+  scan('hairpins', 0.3);
+  scan('wall', 0.4);
+  scan('lake', 0.2);
+  // A la orilla del lago el reflejo ocupa buena parte de la vista.
+  go(part('lake', 0.35), 5, 30);
+  out.mirror = without(() => { d.mirror.on = false; d.mirror.render(d.scene, d.chase.cam, d.sky.sun, null, 1); }, () => { d.mirror.on = true; });
+  scan('canyon', 0.5);
+  return out;
+}
 
 // Corre dentro de la página: elige carril y salta los troncos.
 function autopilot(seconds) {

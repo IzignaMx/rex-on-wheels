@@ -485,7 +485,7 @@ export class Route {
     if (Math.abs(this.planH) > 0.7) this.#turn(-this.planH * 0.6, 60, o);
     const dh = side * 0.32;
     this.#turn(dh, 380, { ...o, e: 30 });
-    this.#feature('lake', { side, rx: 72, rz: 38, off: 64 });
+    this.#feature('lake', { side, rx: 96, rz: 42, off: 57 });
     this.#turn(dh, 380, { ...o, e: 30 });
   }
 
