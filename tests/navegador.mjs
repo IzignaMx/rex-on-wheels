@@ -135,6 +135,61 @@ const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile:
   await context.close();
 }
 
+// ------------------------------------------------------------------ sonido
+{
+  console.log('\nSonido en una bocina de celular');
+  const context = await browser.newContext({ deviceScaleFactor: 1, locale: 'es-MX', ...PHONE });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } }); });
+  await page.goto(url(9));
+  await page.waitForFunction('window.rexDebug', null, { timeout: 90000 });
+  await page.waitForTimeout(900);
+  await page.tap('#start');
+  await page.waitForTimeout(150);
+  check('el audio arranca con el primer toque', (await page.evaluate('rexDebug.audio.ctx?.state')) === 'running');
+  check('en iPhone suena aunque esté en silencio', (await page.evaluate('navigator.audioSession.type')) === 'playback');
+  // Una bocina chica casi no da graves: se mide solo lo que pasa de 520 Hz.
+  const listen = (seconds) => page.evaluate(async (secs) => {
+    const d = window.rexDebug;
+    const c = d.audio.ctx;
+    const [a, b] = [0, 0].map(() => Object.assign(c.createBiquadFilter(), { type: 'highpass' }));
+    a.frequency.value = b.frequency.value = 520;
+    const ear = c.createAnalyser();
+    ear.fftSize = 16384;
+    d.audio.last.connect(a).connect(b).connect(ear);
+    const x = new Float32Array(ear.fftSize);
+    const levels = [];
+    const t0 = performance.now();
+    for (let i = 0; i < secs * 60; i++) {
+      d.run.lives = 3;
+      d.run.invulnerable = 1;
+      d.tick(1 / 60);
+      await new Promise((r) => setTimeout(r, Math.max(0, t0 + (i * 1000) / 60 - performance.now())));
+      if (i % 24 || i < 40) continue;
+      ear.getFloatTimeDomainData(x);
+      levels.push(10 * Math.log10(x.reduce((s, q) => s + q * q, 0) / x.length + 1e-12));
+    }
+    return { clear: levels.filter((l) => l > -38).length / levels.length, mean: levels.reduce((s, l) => s + l, 0) / levels.length };
+  }, seconds);
+  const full = await listen(9);
+  check('se oye con claridad todo el recorrido', full.clear > 0.95 && full.mean > -26, `${Math.round(full.clear * 100)} % del tiempo, ${full.mean.toFixed(1)} dB`);
+  const mode = () => page.evaluate('rexDebug.audio.mode + rexDebug.audio.ctx.state');
+  await page.tap('#pause');
+  await page.waitForTimeout(150);
+  check('en pausa se calla', (await mode()) === 'allsuspended');
+  await page.tap('#rest [data-opt=sound]');
+  await page.tap('#resume');
+  await page.waitForTimeout(150);
+  check('se puede quitar solo la música', (await mode()) === 'fxrunning');
+  await page.tap('#pause');
+  await page.tap('#rest [data-opt=sound]');
+  await page.tap('#resume');
+  await page.waitForTimeout(150);
+  check('y apagar todo', (await mode()) === 'offsuspended');
+  await context.close();
+}
+
 // ------------------------------------------------------------------ pantallas
 {
   console.log('\nTamaños de pantalla');

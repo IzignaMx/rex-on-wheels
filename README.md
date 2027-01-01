@@ -42,6 +42,12 @@ Hay cuatro paisajes (bosque de oyamel, otoño, magueyes y selva jurásica), niev
 
 Para repetir una ruta, agrega su número a la dirección: `?ruta=12`.
 
+## Sonido
+
+Suena una cumbia original que se toca en vivo y cambia con la ruta: más percusión en los muros y bajadas, marimba de noche. Las monedas suben por la misma escala. Todo se sintetiza en el navegador y está mezclado para bocinas de celular, que casi no reproducen graves.
+
+El botón «Sonido» alterna entre todo, sin música y nada. En iPhone se oye aunque el teléfono esté en silencio.
+
 ## Desarrollo
 
 Es un sitio estático, sin paso de compilación. Se necesita Node 20 o más reciente solo para el servidor local y las pruebas.
@@ -51,7 +57,7 @@ npm start                 # http://localhost:8080
 npm test                  # ruta, terreno, cámara, física y obstáculos (un par de segundos)
 ```
 
-Pruebas en un navegador real, con toques de dos dedos, cinco tamaños de pantalla y un piloto automático:
+Pruebas en un navegador real, con toques de dos dedos, cinco tamaños de pantalla, volumen del sonido y un piloto automático:
 
 ```bash
 npm install --no-save playwright && npx playwright install chromium
@@ -69,6 +75,7 @@ npm run test:navegador
 | `src/biomes.js`, `src/sky.js` | Colores de cada paisaje y ciclo de luz |
 | `src/rex.js` | Modelo, postura y animación de Rex y su bici |
 | `src/physics.js`, `src/spawner.js`, `src/objects.js` | Física, reparto de obstáculos y choques |
+| `src/audio.js`, `src/music.js`, `src/synth.js` | Mezcla y efectos, música e instrumentos |
 | `src/input.js`, `src/hud.js`, `styles.css` | Controles, tablero y pantallas |
 | `src/main.js` | Arranque, ciclo principal y reglas |
 

@@ -34,7 +34,8 @@ const START = 78; // metros de camino ya construidos detrás de Rex
 const text = { lang: pickLang(store.get('lang', null), navigator.language || 'es'), t: null };
 text.t = I18N[text.lang];
 
-const audio = new Audio(store.get('muted', false));
+const SOUND = ['all', 'fx', 'off'];
+const audio = new Audio(SOUND.find((m) => m === store.get('sound', null)) ?? (store.get('muted', false) ? 'off' : 'all'));
 const hud = new Hud(text);
 const scene = new Scene();
 const chase = new Chase(calm);
@@ -77,8 +78,7 @@ function applyText() {
 
 function options() {
   for (const b of document.querySelectorAll('[data-opt=sound]')) {
-    b.textContent = audio.muted ? text.t.soundOff : text.t.soundOn;
-    b.setAttribute('aria-pressed', String(!audio.muted));
+    b.textContent = { all: text.t.soundOn, fx: text.t.soundFx, off: text.t.soundOff }[audio.mode];
   }
   for (const b of document.querySelectorAll('[data-opt=left]')) {
     b.textContent = left ? text.t.leftOn : text.t.leftOff;
@@ -108,7 +108,7 @@ function setState(next) {
 const score = () => Math.max(0, Math.floor(rider.s - run.start)) + run.coins * 10 + run.bonus;
 
 function start() {
-  audio.unlock();
+  audio.go();
   document.activeElement?.blur?.();
   course.clear();
   const at = rider.s;
@@ -203,6 +203,7 @@ function doRoar() {
   fx.roar(p.x, p.y, p.z);
   chase.shake = 0.75;
   audio.roar();
+  audio.echoes();
   if (n) audio.smash();
   buzz(70);
   hud.toast(n ? text.t.clear : text.t.roared, 'alto', n ? `+${n * 25}` : '');
@@ -294,6 +295,9 @@ let hudClock = 0;
 let deckY = 0;
 let lastY = null;
 let crowd = 0;
+let heat = 0.3; // qué tan movida va la música
+let water = 0;
+const HEAT = { wall: 0.5, descent: 0.35, hairpinsDown: 0.35, hairpins: 0.25, rollers: 0.3, climb: 0.2, ridge: 0.15 };
 
 function tick(dt) {
   time += dt;
@@ -396,7 +400,9 @@ function tick(dt) {
 
   const sec = route.sectionAt(rider.s);
   crowd += ((sec.type === 'wall' ? 1 : 0) - crowd) * damp(1.6, dt);
-  audio.ambient(dt, { v: rider.v, air: rider.air, coasting: here.g < -0.04 && !rider.sprinting && !rider.air, crowd, active: playing || state === 'title' });
+  heat += (clamp(0.12 + rider.v / 46 + (HEAT[sec.type] ?? 0), 0, 1) - heat) * damp(0.5, dt);
+  water += ((sec.type === 'lake' || sec.type === 'bridge' ? 1 : 0) - water) * damp(1.2, dt);
+  audio.ambient(dt, { v: rider.v, air: rider.air, coasting: here.g < -0.04 && !rider.sprinting && !rider.air, crowd, water, night: sky.night, heat, scene: state });
 
   hudClock -= dt;
   if (hudClock <= 0) {
@@ -527,9 +533,9 @@ function wire() {
   for (const b of document.querySelectorAll('[data-opt]')) {
     b.addEventListener('click', () => {
       if (b.dataset.opt === 'sound') {
-        audio.setMuted(!audio.muted);
-        store.set('muted', audio.muted);
-        if (!audio.muted) audio.coin();
+        audio.setMode(SOUND[(SOUND.indexOf(audio.mode) + 1) % SOUND.length]);
+        store.set('sound', audio.mode);
+        if (state !== 'rest') audio.coin();
       } else if (b.dataset.opt === 'left') {
         left = !left;
         store.set('left', left);
@@ -546,7 +552,12 @@ function wire() {
   }
   addEventListener('resize', resize);
   addEventListener('blur', pause);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pause();
+    if (state !== 'rest') audio.hush(document.hidden);
+  });
+  // Si el sistema apagó el audio (una llamada, otra app), el siguiente toque lo regresa.
+  for (const type of ['pointerup', 'touchend', 'keyup']) addEventListener(type, () => { if (audio.ctx) audio.unlock(); }, { passive: true });
   // iOS: sin zoom por pellizco ni doble toque a media partida.
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('dblclick', (e) => e.preventDefault());
@@ -593,6 +604,9 @@ async function boot() {
   progress(0.2);
   await nextFrame();
 
+  audio.prepare();
+  await nextFrame();
+
   // El paisaje se arma por partes para que la barra avance.
   const total = world.pending(rider.s);
   for (let i = 0; i < 400; i++) {
@@ -626,7 +640,7 @@ function expose() {
   window.rexDebug = {
     get state() { return state; },
     get rider() { return rider; },
-    run, route, world, course, sky, chase, renderer, scene, input, quality, start, doJump, doRoar, onHit, tick,
+    run, route, world, course, sky, chase, renderer, scene, input, quality, audio, start, doJump, doRoar, onHit, tick,
     step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) tick(dt); },
     draw() { renderer.render(scene, chase.cam); },
     // Lleva a Rex a otro punto de la ruta y construye lo que falte.
